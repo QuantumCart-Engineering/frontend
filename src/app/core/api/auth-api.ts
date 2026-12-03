@@ -13,6 +13,9 @@ import type {
   RefreshResponse,
   RegisterRequest,
   RegisterResponse,
+  RequestEmailOtpResponse,
+  UpdateProfileRequest,
+  VerifyEmailOtpResponse,
 } from '../models/auth';
 
 @Injectable({ providedIn: 'root' })
@@ -34,6 +37,49 @@ export class AuthApi {
 
   me(): Observable<MeResponse['data']> {
     return this.http.get<MeResponse>(`${this.baseUrl}/api/v1/auth/me`).pipe(map((res) => res.data));
+  }
+
+  updateProfile(payload: UpdateProfileRequest): Observable<MeResponse['data']> {
+    return this.http
+      .patch<MeResponse>(`${this.baseUrl}/api/v1/auth/me`, payload)
+      .pipe(map((res) => res.data));
+  }
+
+  requestRegistrationEmailOtp(email: string): Observable<RequestEmailOtpResponse['data']> {
+    return this.http
+      .post<RequestEmailOtpResponse>(`${this.baseUrl}/api/v1/auth/email-otp/registration/request`, {
+        email,
+      })
+      .pipe(map((res) => res.data));
+  }
+
+  verifyRegistrationEmailOtp(
+    email: string,
+    code: string,
+  ): Observable<VerifyEmailOtpResponse['data']> {
+    return this.http
+      .post<VerifyEmailOtpResponse>(`${this.baseUrl}/api/v1/auth/email-otp/registration/verify`, {
+        email,
+        code,
+      })
+      .pipe(map((res) => res.data));
+  }
+
+  requestEmailChangeOtp(email: string): Observable<RequestEmailOtpResponse['data']> {
+    return this.http
+      .post<RequestEmailOtpResponse>(`${this.baseUrl}/api/v1/auth/email-otp/change/request`, {
+        email,
+      })
+      .pipe(map((res) => res.data));
+  }
+
+  verifyEmailChangeOtp(email: string, code: string): Observable<VerifyEmailOtpResponse['data']> {
+    return this.http
+      .post<VerifyEmailOtpResponse>(`${this.baseUrl}/api/v1/auth/email-otp/change/verify`, {
+        email,
+        code,
+      })
+      .pipe(map((res) => res.data));
   }
 
   refresh(payload: RefreshRequest): Observable<RefreshResponse['data']> {

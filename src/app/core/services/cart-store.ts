@@ -2,8 +2,10 @@ import { computed, inject, Injectable, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { CartApi } from '../api/cart-api';
 import { CatalogApi } from '../api/catalog-api';
+import { API_BASE_URL } from '../config/app-config';
 import type { CartItemEnriched, CartWithItems } from '../models/cart';
 import { toLineTotal } from '../utils/money';
+import { primaryProductImageUrl } from '../utils/product-image';
 
 interface GuestItem {
   productId: string;
@@ -11,6 +13,7 @@ interface GuestItem {
   name?: string;
   sku?: string;
   unitPrice?: number;
+  imageUrl?: string;
 }
 
 const GUEST_CART_KEY = 'qc_guest_cart';
@@ -19,6 +22,7 @@ const GUEST_CART_KEY = 'qc_guest_cart';
 export class CartStore {
   private readonly cartApi = inject(CartApi);
   private readonly catalogApi = inject(CatalogApi);
+  private readonly apiBaseUrl = inject(API_BASE_URL);
 
   private readonly _cart = signal<CartWithItems | null>(null);
   private readonly _enriched = signal<CartItemEnriched[]>([]);
@@ -57,7 +61,7 @@ export class CartStore {
   addGuest(
     productId: string,
     quantity: number,
-    meta?: { name: string; sku?: string; unitPrice?: number },
+    meta?: { name: string; sku?: string; unitPrice?: number; imageUrl?: string },
   ) {
     const items = [...this._guest()];
     const i = items.findIndex((x) => x.productId === productId);
@@ -96,12 +100,20 @@ export class CartStore {
 
   private async enrichCart(cart: CartWithItems) {
     const ids = Array.from(new Set(cart.items.map((i) => i.product_id)));
-    const products = new Map<string, { id: string; name: string; sku: string }>();
+    const products = new Map<
+      string,
+      { id: string; name: string; sku: string; imageUrl?: string }
+    >();
     await Promise.all(
       ids.map(async (id) => {
         try {
           const p = await firstValueFrom(this.catalogApi.getProduct(id));
-          products.set(id, { id: p.id, name: p.name, sku: p.sku });
+          products.set(id, {
+            id: p.id,
+            name: p.name,
+            sku: p.sku,
+            imageUrl: primaryProductImageUrl(p, this.apiBaseUrl) ?? undefined,
+          });
         } catch {
           // ignore enrichment failures
         }

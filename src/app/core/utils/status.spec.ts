@@ -1,6 +1,8 @@
 import {
   orderStatusLabel,
   orderStatusTone,
+  productAvailabilityLabel,
+  productAvailabilityTone,
   productStatusLabel,
   productStatusTone,
   toneClass,
@@ -31,5 +33,17 @@ describe('status utils', () => {
     expect(toneClass('neutral')).toBe('badge');
     expect(toneClass('success')).toBe('badge badge-success');
     expect(toneClass('error')).toBe('badge badge-error');
+  });
+
+  it('derives storefront availability from live stock, not status alone', () => {
+    const base = { status: 'ACTIVE' as const, stock_quantity: 5 };
+
+    expect(productAvailabilityLabel(base)).toBe('Available');
+    expect(productAvailabilityTone(base)).toBe('success');
+    expect(productAvailabilityLabel({ ...base, stock_quantity: 0 })).toBe('Out of stock');
+    expect(productAvailabilityTone({ ...base, stock_quantity: 0 })).toBe('warning');
+    expect(
+      productAvailabilityLabel({ ...base, stock_quantity: 0, stock_unavailable: true }),
+    ).toBe('Stock unavailable');
   });
 });

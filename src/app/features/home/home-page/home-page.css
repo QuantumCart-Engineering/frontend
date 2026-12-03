@@ -168,14 +168,8 @@ a.spotlight:hover {
   border-bottom: 1px solid var(--qc-border-subtle);
 }
 
-.spotlight-monogram {
-  font-family: 'Space Grotesk', 'Inter', sans-serif;
-  font-weight: 700;
-  font-size: 3rem;
-  letter-spacing: 0.2em;
-  text-transform: uppercase;
-  color: var(--qc-heading);
-  opacity: 0.28;
+.spotlight-image app-product-image {
+  --product-image-monogram-size: 3rem;
 }
 
 .spotlight-body {

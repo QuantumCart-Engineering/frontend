@@ -3,6 +3,7 @@ import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { CatalogApi } from '../../../core/api/catalog-api';
+import { API_BASE_URL } from '../../../core/config/app-config';
 import type { Customer } from '../../../core/models/customer';
 import { Order } from '../../../core/models/order';
 import { AuthStore } from '../../../core/services/auth-store';
@@ -11,9 +12,11 @@ import { CustomerStore } from '../../../core/services/customer-store';
 import { NotificationService } from '../../../core/services/notification.service';
 import { OrderStore } from '../../../core/services/order-store';
 import { formatCurrency, toLineTotal } from '../../../core/utils/money';
+import { primaryProductImageUrl } from '../../../core/utils/product-image';
 import { Skeleton } from '../../../shared/components/skeleton/skeleton';
 import { EmptyState } from '../../../shared/components/empty-state/empty-state';
 import { ErrorState } from '../../../shared/components/error-state/error-state';
+import { ProductImage } from '../../../shared/components/product-image/product-image';
 import {
   indianMobileValidator,
   indianPincodeValidator,
@@ -27,12 +30,13 @@ interface BuyNowProduct {
   id: string;
   name: string;
   price: number;
+  imageUrl: string | null;
 }
 
 @Component({
   selector: 'app-checkout-page',
   standalone: true,
-  imports: [ReactiveFormsModule, RouterLink, Skeleton, EmptyState, ErrorState],
+  imports: [ReactiveFormsModule, RouterLink, Skeleton, EmptyState, ErrorState, ProductImage],
   templateUrl: './checkout-page.html',
   styleUrl: './checkout-page.scss',
 })
@@ -46,8 +50,18 @@ export class CheckoutPage implements OnInit {
   private readonly orders = inject(OrderStore);
   private readonly catalog = inject(CatalogApi);
   private readonly notify = inject(NotificationService);
+  private readonly apiBaseUrl = inject(API_BASE_URL);
 
   readonly isAuth = this.auth.isAuthenticated;
+  readonly profile = this.auth.profile;
+  readonly accountPhone = computed(() => this.profile()?.phone ?? this.auth.user()?.phone ?? '');
+  readonly emailVerified = computed(() => {
+    const value = this.profile()?.emailVerified;
+    return value === true || value === 1;
+  });
+  readonly emailVerificationRequired = computed(
+    () => !!this.profile() && !this.emailVerified(),
+  );
   readonly submitting = signal(false);
   readonly placed = signal<Order | null>(null);
   readonly buyNowProduct = signal<BuyNowProduct | null>(null);
@@ -88,6 +102,7 @@ export class CheckoutPage implements OnInit {
     this.cart.itemsEnriched().map((i) => ({
       productId: i.product_id,
       name: i.product?.name ?? 'Product',
+      imageUrl: i.product?.imageUrl ?? null,
       quantity: i.quantity,
       lineTotal: i.lineTotal,
     })),
@@ -117,6 +132,7 @@ export class CheckoutPage implements OnInit {
     this.loadError.set(false);
     if (!this.auth.isAuthenticated()) return;
     void this.prefillReceiverName();
+    void this.loadCheckoutProfile();
     if (this.isBuyNow()) {
       this.loadBuyNowProduct(this.buyNowId!);
     } else {
@@ -141,6 +157,17 @@ export class CheckoutPage implements OnInit {
     control.setValue(name);
   }
 
+  private async loadCheckoutProfile() {
+    const profile = await this.auth.loadProfile();
+    const phone = profile?.phone ?? this.auth.user()?.phone ?? '';
+    if (!phone) return;
+
+    const control = this.form.controls.deliveryMobile;
+    if (!control.value?.trim()) {
+      control.setValue(normalizeMobile(phone));
+    }
+  }
+
   private receiverNameFor(customer: Customer | null): string {
     if (!customer) return '';
     const user = this.auth.user();
@@ -162,7 +189,12 @@ export class CheckoutPage implements OnInit {
     this.buyNowLoading.set(true);
     try {
       const p = await firstValueFrom(this.catalog.getProduct(productId));
-      this.buyNowProduct.set({ id: p.id, name: p.name, price: p.price });
+      this.buyNowProduct.set({
+        id: p.id,
+        name: p.name,
+        price: p.price,
+        imageUrl: primaryProductImageUrl(p, this.apiBaseUrl),
+      });
     } catch {
       this.loadError.set(true);
     } finally {

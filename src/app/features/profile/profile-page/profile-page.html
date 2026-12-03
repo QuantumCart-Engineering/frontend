@@ -19,21 +19,113 @@
         <dl class="details">
           <div>
             <dt>Name</dt>
-            <dd>{{ fullName() }}</dd>
+            <dd class="name-line">
+              <span>{{ fullName() }}</span>
+              @if (!editingName()) {
+                <button class="link" type="button" (click)="startNameEdit()">Edit</button>
+              }
+            </dd>
           </div>
           <div>
             <dt>Email</dt>
-            <dd>{{ email() }}</dd>
+            <dd class="read-only-line">
+              <span>{{ email() }}</span>
+              @if (!showEmailForm()) {
+                <button class="link" type="button" (click)="toggleEmailForm()">Change email</button>
+              }
+            </dd>
           </div>
           <div>
             <dt>Phone</dt>
-            <dd>{{ phone() }}</dd>
+            <dd class="phone-line">
+              <span>{{ phone() }}</span>
+              @if (!editingName()) {
+                <button class="link" type="button" (click)="startNameEdit()">
+                  {{ phoneValue() ? 'Change mobile' : 'Add mobile' }}
+                </button>
+              }
+            </dd>
           </div>
           <div>
             <dt>Status</dt>
             <dd>{{ statusLabel() }}</dd>
           </div>
         </dl>
+
+        @if (editingName()) {
+          <form class="name-form" [formGroup]="nameForm" (ngSubmit)="saveName()">
+            <div class="form-row">
+              <label class="field">
+                <span class="field-label">First name</span>
+                <input
+                  class="input"
+                  formControlName="firstName"
+                  autocomplete="given-name"
+                  maxlength="100"
+                  [class.input-invalid]="showNameError('firstName')"
+                />
+                @if (nameErrorMessage('firstName'); as message) {
+                  <span class="error-text">{{ message }}</span>
+                }
+              </label>
+              <label class="field">
+                <span class="field-label">Last name</span>
+                <input
+                  class="input"
+                  formControlName="lastName"
+                  autocomplete="family-name"
+                  maxlength="100"
+                  [class.input-invalid]="showNameError('lastName')"
+                />
+                @if (nameErrorMessage('lastName'); as message) {
+                  <span class="error-text">{{ message }}</span>
+                }
+              </label>
+            </div>
+            <label class="field">
+              <span class="field-label">Phone (optional)</span>
+              <input
+                class="input"
+                formControlName="phone"
+                autocomplete="tel"
+                placeholder="+91 98765 43210"
+                [class.input-invalid]="showPhoneError()"
+              />
+              @if (showPhoneError()) {
+                <span class="error-text">Enter a valid 10-digit Indian mobile number.</span>
+              }
+            </label>
+            @if (nameError()) {
+              <p class="form-error" role="alert">{{ nameError() }}</p>
+            }
+            <div class="form-actions">
+              <button class="btn btn-inline" type="submit" [disabled]="nameSaving()">
+                {{ nameSaving() ? 'Saving…' : 'Save Changes' }}
+              </button>
+              <button
+                class="btn ghost btn-inline"
+                type="button"
+                [disabled]="nameSaving()"
+                (click)="cancelNameEdit()"
+              >
+                Cancel
+              </button>
+            </div>
+          </form>
+        }
+
+        @if (showEmailForm()) {
+          <p class="mobile-hint">
+            Enter the new email address below. Your current email stays active until the new one is
+            verified.
+          </p>
+          <app-email-otp
+            [email]="email()"
+            purpose="EMAIL_CHANGE"
+            [editable]="true"
+            (verified)="onEmailVerified()"
+          />
+        }
       </section>
 
       <section class="card surface">
@@ -75,16 +167,41 @@
                 @if (a.phone) {
                   <p class="address-line">{{ a.phone }}</p>
                 }
-                <div class="address-actions">
-                  @if (!a.isDefault) {
-                    <button class="link" type="button" (click)="makeDefault(a)">
-                      Set as default
+                @if (pendingDeleteId() === a.id) {
+                  <div class="delete-confirm" role="alert">
+                    <p>Remove this address?</p>
+                    <div class="address-actions">
+                      <button
+                        class="link danger"
+                        type="button"
+                        [disabled]="deleting()"
+                        (click)="removeAddress(a)"
+                      >
+                        {{ deleting() ? 'Removing…' : 'Yes, remove' }}
+                      </button>
+                      <button
+                        class="link"
+                        type="button"
+                        [disabled]="deleting()"
+                        (click)="cancelRemoveAddress()"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                } @else {
+                  <div class="address-actions">
+                    @if (!a.isDefault) {
+                      <button class="link" type="button" (click)="makeDefault(a)">
+                        Set as default
+                      </button>
+                    }
+                    <button class="link" type="button" (click)="editAddress(a)">Edit</button>
+                    <button class="link danger" type="button" (click)="requestRemoveAddress(a)">
+                      Remove
                     </button>
-                  }
-                  <button class="link danger" type="button" (click)="removeAddress(a)">
-                    Remove
-                  </button>
-                </div>
+                  </div>
+                }
               </article>
             }
           </div>
@@ -96,9 +213,12 @@
         }
 
         @if (showForm()) {
-          <form class="form-grid address-form" [formGroup]="form" (ngSubmit)="addAddress()">
+          <form class="form-grid address-form" [formGroup]="form" (ngSubmit)="saveAddress()">
+            <h3 class="form-title">
+              {{ editingAddressId() ? 'Edit address' : 'Add a new address' }}
+            </h3>
             <label class="field">
-              <span>Type</span>
+              <span class="field-label">Type</span>
               <select class="input" formControlName="addressType">
                 <option value="HOME">Home</option>
                 <option value="WORK">Work</option>
@@ -106,44 +226,103 @@
               </select>
             </label>
             <label class="field">
-              <span>Recipient name</span>
-              <input class="input" formControlName="recipientName" autocomplete="name" />
+              <span class="field-label">Recipient name</span>
+              <input
+                class="input"
+                formControlName="recipientName"
+                autocomplete="name"
+                [class.input-invalid]="showAddressError('recipientName')"
+              />
+              @if (showAddressError('recipientName')) {
+                <span class="error-text">Recipient name is required.</span>
+              }
             </label>
             <label class="field">
-              <span>Address line 1</span>
-              <input class="input" formControlName="addressLine1" autocomplete="address-line1" />
+              <span class="field-label">Address line 1</span>
+              <input
+                class="input"
+                formControlName="addressLine1"
+                autocomplete="address-line1"
+                [class.input-invalid]="showAddressError('addressLine1')"
+              />
+              @if (showAddressError('addressLine1')) {
+                <span class="error-text">Address line 1 is required.</span>
+              }
             </label>
             <label class="field">
-              <span>Address line 2</span>
+              <span class="field-label">Address line 2</span>
               <input class="input" formControlName="addressLine2" autocomplete="address-line2" />
             </label>
             <label class="field">
-              <span>City</span>
-              <input class="input" formControlName="city" autocomplete="address-level2" />
+              <span class="field-label">City</span>
+              <input
+                class="input"
+                formControlName="city"
+                autocomplete="address-level2"
+                [class.input-invalid]="showAddressError('city')"
+              />
+              @if (showAddressError('city')) {
+                <span class="error-text">City is required.</span>
+              }
             </label>
             <label class="field">
-              <span>State</span>
-              <input class="input" formControlName="state" autocomplete="address-level1" />
+              <span class="field-label">State</span>
+              <input
+                class="input"
+                formControlName="state"
+                autocomplete="address-level1"
+                [class.input-invalid]="showAddressError('state')"
+              />
+              @if (showAddressError('state')) {
+                <span class="error-text">State is required.</span>
+              }
             </label>
             <label class="field">
-              <span>Postal code</span>
-              <input class="input" formControlName="postalCode" autocomplete="postal-code" />
+              <span class="field-label">Postal code</span>
+              <input
+                class="input"
+                formControlName="postalCode"
+                autocomplete="postal-code"
+                [class.input-invalid]="showAddressError('postalCode')"
+              />
+              @if (showAddressError('postalCode')) {
+                <span class="error-text">Postal code is required.</span>
+              }
             </label>
             <label class="field">
-              <span>Country</span>
-              <input class="input" formControlName="country" autocomplete="country-name" />
+              <span class="field-label">Country</span>
+              <input
+                class="input"
+                formControlName="country"
+                autocomplete="country-name"
+                [class.input-invalid]="showAddressError('country')"
+              />
+              @if (showAddressError('country')) {
+                <span class="error-text">Country is required.</span>
+              }
             </label>
             <label class="field">
-              <span>Phone</span>
+              <span class="field-label">Phone</span>
               <input class="input" formControlName="phone" autocomplete="tel" />
             </label>
             <label class="checkbox">
               <input type="checkbox" formControlName="isDefault" />
               <span>Set as default address</span>
             </label>
+            @if (addressError()) {
+              <p class="form-error" role="alert">{{ addressError() }}</p>
+            }
             <div class="address-form-actions">
               <button class="btn btn-inline" type="submit" [disabled]="saving()">
-                {{ saving() ? 'Saving…' : 'Save address' }}
+                {{ saving() ? 'Saving…' : editingAddressId() ? 'Update address' : 'Save address' }}
+              </button>
+              <button
+                class="btn ghost btn-inline"
+                type="button"
+                [disabled]="saving()"
+                (click)="closeAddressForm()"
+              >
+                Cancel
               </button>
             </div>
           </form>

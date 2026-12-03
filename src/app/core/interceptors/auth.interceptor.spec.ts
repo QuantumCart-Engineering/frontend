@@ -50,10 +50,23 @@ describe('authInterceptor', () => {
 
     expect(store.isAuthenticated()).toBe(false);
     expect(localStorage.getItem(ACCESS_KEY)).toBeNull();
-    expect(notify.showError).toHaveBeenCalled();
+    expect(notify.showError).toHaveBeenCalledWith('Your session expired. Please sign in again.');
     expect(router.navigate).toHaveBeenCalledWith(['/login'], {
       queryParams: { returnUrl: '/orders' },
     });
+  });
+
+  it('does not notify or redirect again when login is already active', () => {
+    localStorage.setItem(ACCESS_KEY, 'expired-token');
+    router.url = '/login';
+
+    client.get('http://test/api/v1/orders').subscribe({ error: () => undefined });
+    http
+      .expectOne('http://test/api/v1/orders')
+      .flush({ success: false }, { status: 401, statusText: 'Unauthorized' });
+
+    expect(notify.showError).not.toHaveBeenCalled();
+    expect(router.navigate).not.toHaveBeenCalled();
   });
 
   it('does not treat a failed login as an expired session', () => {

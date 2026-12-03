@@ -41,6 +41,17 @@
         subtitle="Please try again."
         (retry)="reload()"
       ></app-error-state>
+    } @else if (emailVerificationRequired()) {
+      <div class="signin-gate surface">
+        <h2>Verify your email to place orders</h2>
+        <p class="page-subtitle">
+          For account security, verify the email address on your account before checking out.
+        </p>
+        <div class="gate-actions">
+          <a class="btn btn-inline" routerLink="/profile">Go to profile</a>
+          <a class="btn ghost btn-inline" routerLink="/cart">Back to cart</a>
+        </div>
+      </div>
     } @else if (hasItems()) {
       <div class="layout">
         <form class="form surface" [formGroup]="form" (ngSubmit)="submit()" novalidate>
@@ -88,8 +99,11 @@
                 formControlName="deliveryMobile"
                 autocomplete="tel-national"
                 placeholder="10-digit Indian mobile number"
+                [readonly]="!!accountPhone()"
                 [attr.aria-invalid]="showError('deliveryMobile')"
-                [attr.aria-describedby]="showError('deliveryMobile') ? 'deliveryMobile-error' : null"
+                [attr.aria-describedby]="
+                  showError('deliveryMobile') ? 'deliveryMobile-error' : null
+                "
               />
               @if (showError('deliveryMobile')) {
                 <span class="field-error" id="deliveryMobile-error">
@@ -98,6 +112,11 @@
                   } @else if (form.controls.deliveryMobile.errors?.['indianMobile']) {
                     Enter a valid 10-digit Indian mobile number.
                   }
+                </span>
+              }
+              @if (accountPhone()) {
+                <span class="field-hint">
+                  Using the mobile number from your account. You can update it in your profile.
                 </span>
               }
             </label>
@@ -265,14 +284,34 @@
         <aside class="summary surface-strong">
           <h2 class="summary-title">Order summary</h2>
           @if (isBuyNow()) {
-            <div class="summary-row">
-              <span>{{ buyNowProduct()?.name }} × {{ buyNowQty() }}</span>
+            <div class="summary-row summary-row--item">
+              <div class="summary-item">
+                <span class="summary-thumb">
+                  <app-product-image
+                    [url]="buyNowProduct()?.imageUrl ?? null"
+                    [name]="buyNowProduct()?.name ?? 'Product'"
+                    [alt]="buyNowProduct()?.name ?? 'Product'"
+                    [seed]="buyNowProduct()?.id ?? ''"
+                  />
+                </span>
+                <span>{{ buyNowProduct()?.name }} × {{ buyNowQty() }}</span>
+              </div>
               <span>{{ buyNowLineTotal() }}</span>
             </div>
           } @else {
             @for (l of cartLines(); track l.productId) {
-              <div class="summary-row">
-                <span>{{ l.name }} × {{ l.quantity }}</span>
+              <div class="summary-row summary-row--item">
+                <div class="summary-item">
+                  <span class="summary-thumb">
+                    <app-product-image
+                      [url]="l.imageUrl"
+                      [name]="l.name"
+                      [alt]="l.name"
+                      [seed]="l.productId"
+                    />
+                  </span>
+                  <span>{{ l.name }} × {{ l.quantity }}</span>
+                </div>
                 <span>{{ money(l.lineTotal) }}</span>
               </div>
             }

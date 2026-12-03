@@ -49,4 +49,18 @@ describe('CartStore (guest)', () => {
     expect(raw).toBeTruthy();
     expect(JSON.parse(raw as string)[0].productId).toBe('p1');
   });
+
+  it('keeps image metadata for guest cart thumbnails', () => {
+    store.addGuest('p1', 2, {
+      name: 'Drive',
+      imageUrl: 'http://test/api/v1/products/images/front.png',
+    });
+    store.addGuest('p1', 1);
+
+    expect(store.guestItems()[0].imageUrl).toBe('http://test/api/v1/products/images/front.png');
+    const raw = localStorage.getItem('qc_guest_cart');
+    expect(JSON.parse(raw as string)[0].imageUrl).toBe(
+      'http://test/api/v1/products/images/front.png',
+    );
+  });
 });

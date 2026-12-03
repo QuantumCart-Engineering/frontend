@@ -39,8 +39,14 @@
       <div class="hero-glow" aria-hidden="true"></div>
       @if (heroProduct(); as fp) {
         <a class="spotlight fade-in" [routerLink]="['/products', fp.id]">
-          <div class="spotlight-image" [style.background]="placeholderFor(fp)">
-            <span class="spotlight-monogram" aria-hidden="true">{{ monogram(fp) }}</span>
+          <div class="spotlight-image">
+            <app-product-image
+              [url]="imageUrl(fp)"
+              [name]="fp.name"
+              [alt]="fp.name"
+              [seed]="fp.sku || fp.id"
+              [eager]="true"
+            />
           </div>
           <div class="spotlight-body">
             <span class="badge badge-primary">Featured</span>

@@ -7,6 +7,7 @@ export interface ApiSuccess<T> {
 export interface ApiErrorBody {
   success: false;
   message?: string;
+  code?: string;
   error?: {
     message?: string;
   };
@@ -58,4 +59,28 @@ export const extractErrorMessage = (body?: unknown): string => {
   }
 
   return 'Unexpected error. Please try again later.';
+};
+
+export const extractErrorCode = (body?: unknown): string | undefined => {
+  if (!body || typeof body !== 'object') {
+    return undefined;
+  }
+
+  const candidate = body as {
+    code?: unknown;
+    error?: unknown;
+  };
+
+  if (typeof candidate.code === 'string' && candidate.code.trim()) {
+    return candidate.code.trim();
+  }
+
+  if (candidate.error && typeof candidate.error === 'object') {
+    const nested = (candidate.error as { code?: unknown }).code;
+    if (typeof nested === 'string' && nested.trim()) {
+      return nested.trim();
+    }
+  }
+
+  return undefined;
 };

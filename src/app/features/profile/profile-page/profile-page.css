@@ -42,6 +42,13 @@
   font-weight: 600;
 }
 
+.phone-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--qc-space-3);
+}
+
 .addresses {
   display: grid;
   gap: var(--qc-space-4);
@@ -104,4 +111,64 @@
   flex-direction: column;
   gap: var(--qc-space-5);
   align-items: center;
+}
+
+.name-line,
+.read-only-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--qc-space-3);
+}
+
+.read-only {
+  color: var(--qc-text-muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.name-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--qc-space-4);
+  margin-top: var(--qc-space-6);
+  padding-top: var(--qc-space-6);
+  border-top: 1px solid var(--qc-border-subtle);
+}
+
+.form-actions,
+.address-form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--qc-space-3);
+}
+
+.form-title {
+  font-size: 1rem;
+}
+
+.mobile-hint {
+  margin: var(--qc-space-5) 0 var(--qc-space-3);
+  color: var(--qc-text-muted);
+  font-size: 0.9rem;
+}
+
+.input-invalid {
+  border-color: var(--qc-error);
+}
+
+.form-error {
+  color: var(--qc-error);
+  font-size: 0.9rem;
+}
+
+.delete-confirm {
+  margin-top: var(--qc-space-3);
+  padding: var(--qc-space-3);
+  border: 1px solid var(--qc-error-border);
+  border-radius: var(--qc-radius-sm);
+  background: var(--qc-error-soft);
+  font-size: 0.9rem;
 }

@@ -1,4 +1,4 @@
-import type { ProductStatus } from '../models/product';
+import type { Product, ProductStatus } from '../models/product';
 import type { OrderStatus } from '../models/order';
 
 export type Tone = 'success' | 'warning' | 'error' | 'primary' | 'neutral' | 'info' | 'danger';
@@ -33,6 +33,20 @@ export const productStatusLabel = (status: ProductStatus): string =>
   PRODUCT_LABELS[status] ?? status;
 export const productStatusTone = (status: ProductStatus): Tone =>
   PRODUCT_TONES[status] ?? 'neutral';
+
+type ProductAvailability = Pick<Product, 'status' | 'stock_quantity' | 'stock_unavailable'>;
+
+export const productAvailabilityLabel = (product: ProductAvailability): string => {
+  if (product.stock_unavailable) return 'Stock unavailable';
+  if (product.status === 'ACTIVE' && product.stock_quantity <= 0) return 'Out of stock';
+  return productStatusLabel(product.status);
+};
+
+export const productAvailabilityTone = (product: ProductAvailability): Tone => {
+  if (product.stock_unavailable) return 'warning';
+  if (product.status === 'ACTIVE' && product.stock_quantity <= 0) return 'warning';
+  return productStatusTone(product.status);
+};
 
 export const orderStatusLabel = (status: OrderStatus): string => ORDER_LABELS[status] ?? status;
 export const orderStatusTone = (status: OrderStatus): Tone => ORDER_TONES[status] ?? 'neutral';

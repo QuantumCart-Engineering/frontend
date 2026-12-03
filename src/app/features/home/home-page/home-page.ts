@@ -7,8 +7,10 @@ import { ProductCard } from '../../../shared/components/product-card/product-car
 import { Skeleton } from '../../../shared/components/skeleton/skeleton';
 import { EmptyState } from '../../../shared/components/empty-state/empty-state';
 import { ErrorState } from '../../../shared/components/error-state/error-state';
+import { ProductImage } from '../../../shared/components/product-image/product-image';
 import { formatCurrency } from '../../../core/utils/money';
-import { productPlaceholder, initials } from '../../../core/utils/placeholder';
+import { primaryProductImageUrl } from '../../../core/utils/product-image';
+import { API_BASE_URL } from '../../../core/config/app-config';
 
 interface PromoBanner {
   category: Category;
@@ -21,12 +23,13 @@ interface PromoBanner {
 @Component({
   selector: 'app-home-page',
   standalone: true,
-  imports: [RouterLink, ProductCard, Skeleton, EmptyState, ErrorState],
+  imports: [RouterLink, ProductCard, ProductImage, Skeleton, EmptyState, ErrorState],
   templateUrl: './home-page.html',
   styleUrl: './home-page.css',
 })
 export class HomePage implements OnInit {
   private readonly api = inject(CatalogApi);
+  private readonly apiBaseUrl = inject(API_BASE_URL);
 
   private readonly preferredDepartments = [
     'mobiles',
@@ -143,11 +146,7 @@ export class HomePage implements OnInit {
     return formatCurrency(value);
   }
 
-  placeholderFor(product: Product) {
-    return productPlaceholder(product.sku || product.id);
-  }
-
-  monogram(product: Product) {
-    return initials(product.name);
+  imageUrl(product: Product): string | null {
+    return primaryProductImageUrl(product, this.apiBaseUrl);
   }
 }

@@ -18,17 +18,32 @@ const activatedRouteStub = {
 
 const tick = () => new Promise<void>((resolve) => setTimeout(resolve));
 
+const accountProfile = {
+  id: 'user-1',
+  phone: '9876543210',
+  emailVerified: true,
+};
+
 const create = (
   orderStore: any,
   customerStore: any = { loadProfile: () => Promise.resolve(null) },
-  user: any = { id: 'user-1' },
+  user: any = { id: 'user-1', phone: '9876543210' },
+  profile: any = accountProfile,
 ) => {
   TestBed.configureTestingModule({
     imports: [CheckoutPage],
     providers: [
       provideRouter([]),
       { provide: ActivatedRoute, useValue: activatedRouteStub },
-      { provide: AuthStore, useValue: { isAuthenticated: () => true, user: () => user } },
+      {
+        provide: AuthStore,
+        useValue: {
+          isAuthenticated: () => true,
+          user: () => user,
+          profile: () => profile,
+          loadProfile: () => Promise.resolve(profile),
+        },
+      },
       {
         provide: CartStore,
         useValue: {
@@ -73,6 +88,23 @@ const createdOrder = {
 };
 
 describe('CheckoutPage', () => {
+  it('requires email verification when the account email is unverified', () => {
+    const fixture = create(
+      { createOrder: vi.fn() },
+      undefined,
+      { id: 'user-1', phone: '9876543210' },
+      { id: 'user-1', phone: '9876543210', emailVerified: 0 },
+    );
+
+    expect(fixture.componentInstance.emailVerificationRequired()).toBe(true);
+  });
+
+  it('does not require email verification when the account email is verified', () => {
+    const fixture = create({ createOrder: vi.fn() });
+
+    expect(fixture.componentInstance.emailVerificationRequired()).toBe(false);
+  });
+
   it('submits normalized delivery details with the order', async () => {
     const createOrder = vi.fn().mockResolvedValue(createdOrder);
     const fixture = create({ createOrder });
@@ -95,6 +127,33 @@ describe('CheckoutPage', () => {
       country: 'India',
     });
     expect(component.placed()).toEqual(createdOrder);
+  });
+
+  it('submits without requiring a separate mobile verification step', async () => {
+    const createOrder = vi.fn().mockResolvedValue(createdOrder);
+    const fixture = create(
+      { createOrder },
+      { loadProfile: () => Promise.resolve(null) },
+      { id: 'user-1', phone: '9876543210' },
+      { id: 'user-1', phone: '9876543210', phoneVerified: 0 },
+    );
+    const component = fixture.componentInstance;
+
+    fillValidForm(component);
+    await component.submit();
+
+    expect(createOrder).toHaveBeenCalledTimes(1);
+    expect(component.submitError()).toBeNull();
+  });
+
+  it('prefills the delivery mobile from the account profile when empty', async () => {
+    const fixture = create({ createOrder: vi.fn() });
+    const component = fixture.componentInstance;
+
+    component.reload();
+    await tick();
+
+    expect(component.form.controls.deliveryMobile.value).toBe('9876543210');
   });
 
   it('does not submit when a required delivery field is blank', async () => {

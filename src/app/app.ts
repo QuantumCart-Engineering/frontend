@@ -3,11 +3,12 @@ import { RouterOutlet } from '@angular/router';
 import { SiteHeader } from './shared/components/site-header/site-header';
 import { SiteFooter } from './shared/components/site-footer/site-footer';
 import { ToastHost } from './shared/components/toast-host/toast-host';
+import { ConfirmDialog } from './shared/components/confirm-dialog/confirm-dialog';
 import { AuthStore } from './core/services/auth-store';
 import { CartStore } from './core/services/cart-store';
 
 @Component({
-  imports: [RouterOutlet, SiteHeader, SiteFooter, ToastHost],
+  imports: [RouterOutlet, SiteHeader, SiteFooter, ToastHost, ConfirmDialog],
   selector: 'app-root',
   templateUrl: './app.html',
   styleUrl: './app.css',

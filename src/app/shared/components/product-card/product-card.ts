@@ -1,19 +1,27 @@
 import { Component, inject, Input, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { Product } from '../../../core/models/product';
+import { Product, ProductImage as ProductImageRecord } from '../../../core/models/product';
 import { AuthStore } from '../../../core/services/auth-store';
 import { CartStore } from '../../../core/services/cart-store';
 import { NotificationService } from '../../../core/services/notification.service';
 import { formatCurrency } from '../../../core/utils/money';
-import { productPlaceholder, initials } from '../../../core/utils/placeholder';
-import { productStatusLabel, productStatusTone, toneClass } from '../../../core/utils/status';
+import {
+  primaryProductImage,
+  primaryProductImageUrl,
+  productImageAlt,
+} from '../../../core/utils/product-image';
+import {
+  productAvailabilityLabel,
+  productAvailabilityTone,
+  toneClass,
+} from '../../../core/utils/status';
 import { API_BASE_URL } from '../../../core/config/app-config';
-import { ProductImage } from '../../../core/models/product';
+import { ProductImage } from '../product-image/product-image';
 
 @Component({
   selector: 'app-product-card',
   standalone: true,
-  imports: [RouterLink],
+  imports: [RouterLink, ProductImage],
   template: `
     <article class="product-card surface">
       <a
@@ -21,19 +29,13 @@ import { ProductImage } from '../../../core/models/product';
         [routerLink]="['/products', product.id]"
         [attr.aria-label]="'View details for ' + product.name"
       >
-        <div class="image" [class.has-image]="!!primaryImageUrl">
-          @if (primaryImageUrl) {
-            <img
-              class="product-img"
-              [src]="primaryImageUrl"
-              [alt]="product.name"
-              loading="lazy"
-            />
-          } @else {
-            <div class="image-placeholder" [style.background]="placeholder">
-              <span class="monogram" aria-hidden="true">{{ monogram }}</span>
-            </div>
-          }
+        <div class="image">
+          <app-product-image
+            [url]="primaryImageUrl"
+            [name]="product.name"
+            [alt]="primaryImageAlt"
+            [seed]="product.sku || product.id"
+          />
           <span class="status-wrap">
             <span [class]="statusClass">{{ statusLabel }}</span>
           </span>
@@ -47,7 +49,13 @@ import { ProductImage } from '../../../core/models/product';
 
         <p class="availability" [class.out]="!inStock">
           <span class="dot" aria-hidden="true"></span>
-          {{ inStock ? 'In stock' : 'Out of stock' }}
+          {{
+            stockUnavailable
+              ? 'Stock unavailable'
+              : inStock
+                ? 'In stock'
+                : 'Out of stock'
+          }}
         </p>
 
         <p class="price">{{ price }}</p>
@@ -99,38 +107,6 @@ import { ProductImage } from '../../../core/models/product';
         justify-content: center;
         overflow: hidden;
         border-bottom: 1px solid var(--qc-border-subtle);
-      }
-      .monogram {
-        position: relative;
-        z-index: 1;
-        font-family: 'Space Grotesk', 'Inter', sans-serif;
-        font-weight: 700;
-        font-size: 2.1rem;
-        letter-spacing: 0.18em;
-        text-transform: uppercase;
-        color: var(--qc-heading);
-        opacity: 0.32;
-        transition: transform var(--qc-duration-slow) var(--qc-ease);
-      }
-      .product-img {
-        width: 100%;
-        height: 100%;
-        object-fit: contain;
-        display: block;
-        background: var(--qc-surface-solid);
-      }
-      .image-placeholder {
-        width: 100%;
-        height: 100%;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-      }
-      .image.has-image {
-        padding: 0;
-      }
-      .product-card:hover .monogram {
-        transform: scale(1.06);
       }
       .status-wrap {
         position: absolute;
@@ -230,36 +206,33 @@ export class ProductCard {
   get price() {
     return formatCurrency(this.product.price);
   }
-  get placeholder() {
-    return productPlaceholder(this.product.sku || this.product.id);
-  }
-  get monogram() {
-    return initials(this.product.name);
-  }
   get statusLabel() {
-    return productStatusLabel(this.product.status);
+    return productAvailabilityLabel(this.product);
   }
   get statusClass() {
-    return toneClass(productStatusTone(this.product.status));
+    return toneClass(productAvailabilityTone(this.product));
+  }
+  get stockUnavailable() {
+    return Boolean(this.product.stock_unavailable);
   }
   get inStock() {
-    return this.product.status === 'ACTIVE' && this.product.stock_quantity > 0;
+    return (
+      this.product.status === 'ACTIVE' &&
+      !this.stockUnavailable &&
+      this.product.stock_quantity > 0
+    );
+  }
+
+  get primaryImage(): ProductImageRecord | null {
+    return primaryProductImage(this.product);
   }
 
   get primaryImageUrl(): string | null {
-    const imgs = (this.product as any)?.images as ProductImage[] | undefined;
-    if (!imgs || !imgs.length) {
-      return null;
-    }
-    const sorted = [...imgs].sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
-    const url = sorted[0]?.url;
-    if (!url) {
-      return null;
-    }
-    if (/^https?:\/\//i.test(url)) {
-      return url;
-    }
-    return `${this.apiBaseUrl}${url}`;
+    return primaryProductImageUrl(this.product, this.apiBaseUrl);
+  }
+
+  get primaryImageAlt(): string {
+    return productImageAlt(this.primaryImage, this.product.name);
   }
 
   async addToCart() {
@@ -276,7 +249,12 @@ export class ProductCard {
         }
         await this.cart.addToServer(c.id, p.id, 1);
       } else {
-        this.cart.addGuest(p.id, 1, { name: p.name, sku: p.sku, unitPrice: p.price });
+        this.cart.addGuest(p.id, 1, {
+          name: p.name,
+          sku: p.sku,
+          unitPrice: p.price,
+          imageUrl: this.primaryImageUrl ?? undefined,
+        });
       }
       this.notify.showSuccess(`${p.name} added to cart`);
     } catch {

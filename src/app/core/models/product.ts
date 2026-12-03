@@ -10,14 +10,15 @@ export interface Product {
   price: number;
   sku: string;
   stock_quantity: number;
+  stock_unavailable?: boolean;
   status: ProductStatus;
   created_at: string;
   updated_at: string;
+  images?: ProductImage[];
 }
 
 export interface ProductWithCategories extends Product {
   categoryIds: string[];
-  images?: ProductImage[];
 }
 export interface ProductImage {
   id: string;
@@ -31,7 +32,6 @@ export interface ProductImage {
   url: string;
   createdAt: string;
 }
-
 
 export interface Category {
   id: string;

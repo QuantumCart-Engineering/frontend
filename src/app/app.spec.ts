@@ -22,6 +22,7 @@ describe('App', () => {
     await fixture.whenStable();
     const compiled = fixture.nativeElement as HTMLElement;
     expect(compiled.querySelector('app-site-header')).toBeTruthy();
+    expect(compiled.querySelector('app-confirm-dialog')).toBeTruthy();
     expect(compiled.querySelector('.brand-wordmark')?.textContent).toContain('QuantumCart');
 
     const brandLink = compiled.querySelector('a.brand') as HTMLAnchorElement | null;

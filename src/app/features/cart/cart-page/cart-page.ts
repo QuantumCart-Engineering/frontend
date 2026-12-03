@@ -6,12 +6,14 @@ import { NotificationService } from '../../../core/services/notification.service
 import { formatCurrency, toLineTotal } from '../../../core/utils/money';
 import { EmptyState } from '../../../shared/components/empty-state/empty-state';
 import { ErrorState } from '../../../shared/components/error-state/error-state';
+import { ProductImage } from '../../../shared/components/product-image/product-image';
 import { Skeleton } from '../../../shared/components/skeleton/skeleton';
 
 interface LineView {
   productId: string;
   name: string;
   sku?: string;
+  imageUrl: string | null;
   quantity: number;
   unitPrice: number | null;
   lineTotal: number | null;
@@ -20,7 +22,7 @@ interface LineView {
 @Component({
   selector: 'app-cart-page',
   standalone: true,
-  imports: [RouterLink, EmptyState, ErrorState, Skeleton],
+  imports: [RouterLink, EmptyState, ErrorState, ProductImage, Skeleton],
   template: `
     <main class="page">
       <div class="container">
@@ -32,9 +34,8 @@ interface LineView {
 
         @if (!isAuth()) {
           <p class="guest-note" role="status">
-            You’re checking out as a guest.
             <a class="link" routerLink="/login" [queryParams]="{ returnUrl: '/cart' }">Sign in</a>
-            to save your cart across devices.
+            to check out. Your cart will be saved and merged into your account on this device.
           </p>
         }
 
@@ -54,6 +55,15 @@ interface LineView {
             <div class="lines">
               @for (item of lines(); track item.productId) {
                 <article class="line surface">
+                  <div class="line-media">
+                    <app-product-image
+                      [url]="item.imageUrl"
+                      [name]="item.name"
+                      [alt]="item.name"
+                      [seed]="item.sku || item.productId"
+                    />
+                  </div>
+
                   <div class="line-main">
                     <h2 class="line-title">{{ item.name }}</h2>
                     @if (item.sku) {
@@ -159,19 +169,35 @@ interface LineView {
       }
       .line {
         display: grid;
-        grid-template-columns: 1fr auto auto;
+        grid-template-columns: 5rem minmax(0, 1fr) auto auto;
         gap: var(--qc-space-6);
         align-items: center;
         padding: var(--qc-space-6);
       }
       @media (max-width: 640px) {
         .line {
-          grid-template-columns: 1fr;
+          grid-template-columns: 4.5rem minmax(0, 1fr);
+          align-items: start;
           gap: var(--qc-space-4);
         }
+        .qty-controls,
         .line-total {
-          align-items: flex-start;
+          grid-column: 2;
         }
+        .line-total {
+          flex-direction: row;
+          align-items: center;
+          justify-content: space-between;
+        }
+      }
+      .line-media {
+        width: 100%;
+        aspect-ratio: 1;
+        border: 1px solid var(--qc-border-subtle);
+        border-radius: var(--qc-radius-sm);
+        overflow: hidden;
+        background: var(--qc-surface-solid);
+        --product-image-monogram-size: 1.25rem;
       }
       .line-main {
         display: flex;
@@ -232,6 +258,7 @@ export class CartPage implements OnInit {
         productId: i.product_id,
         name: i.product?.name ?? 'Product',
         sku: i.product?.sku,
+        imageUrl: i.product?.imageUrl ?? null,
         quantity: i.quantity,
         unitPrice: i.unit_price,
         lineTotal: i.lineTotal,
@@ -241,6 +268,7 @@ export class CartPage implements OnInit {
       productId: g.productId,
       name: g.name ?? 'Product',
       sku: g.sku,
+      imageUrl: g.imageUrl ?? null,
       quantity: g.quantity,
       unitPrice: g.unitPrice ?? null,
       lineTotal: g.unitPrice != null ? toLineTotal(g.quantity, g.unitPrice) : null,

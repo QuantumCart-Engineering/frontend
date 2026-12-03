@@ -1,22 +1,36 @@
-import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import { Component, DestroyRef, ElementRef, computed, effect, inject, OnInit, signal, viewChild } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { CatalogApi } from '../../../core/api/catalog-api';
-import { ProductImage, ProductWithCategories } from '../../../core/models/product';
+import {
+  ProductImage as ProductImageRecord,
+  ProductWithCategories,
+} from '../../../core/models/product';
 import { AuthStore } from '../../../core/services/auth-store';
 import { CartStore } from '../../../core/services/cart-store';
 import { NotificationService } from '../../../core/services/notification.service';
 import { formatCurrency } from '../../../core/utils/money';
-import { productPlaceholder, initials } from '../../../core/utils/placeholder';
-import { productStatusLabel, productStatusTone, toneClass } from '../../../core/utils/status';
+import {
+  primaryProductImageUrl,
+  productImageAlt,
+  resolveProductImageUrl,
+  sortProductImages,
+} from '../../../core/utils/product-image';
+import {
+  productAvailabilityLabel,
+  productAvailabilityTone,
+  toneClass,
+} from '../../../core/utils/status';
 import { Skeleton } from '../../../shared/components/skeleton/skeleton';
 import { API_BASE_URL } from '../../../core/config/app-config';
 import { ErrorState } from '../../../shared/components/error-state/error-state';
+import { ProductImage } from '../../../shared/components/product-image/product-image';
+import { SafeRichTextPipe } from '../../../shared/pipes/safe-rich-text.pipe';
 
 @Component({
   selector: 'app-product-detail-page',
   standalone: true,
-  imports: [RouterLink, Skeleton, ErrorState],
+  imports: [RouterLink, Skeleton, ErrorState, ProductImage, SafeRichTextPipe],
   template: `
     <main class="page">
       <div class="container">
@@ -49,35 +63,33 @@ import { ErrorState } from '../../../shared/components/error-state/error-state';
             <div class="product-gallery">
               <div
                 class="main-image-container"
-                [class.has-image]="!!currentImageUrl()"
                 (touchstart)="onImageSwipeStart($event)"
                 (touchend)="onImageSwipeEnd($event)"
               >
-                @if (currentImageUrl()) {
-                  <img
-                    class="product-image"
-                    [src]="currentImageUrl()"
-                    [alt]="product()!.name"
-                    loading="lazy"
-                  />
-                } @else {
-                  <div class="visual-placeholder" [style.background]="placeholder()" aria-hidden="true">
-                    <span class="monogram">{{ monogram() }}</span>
-                  </div>
-                }
+                <app-product-image
+                  [url]="currentImageUrl()"
+                  [alt]="currentImageAlt()"
+                  [name]="product()!.name"
+                  [seed]="product()!.sku || product()!.id"
+                  [eager]="true"
+                />
                 @if (images().length > 1) {
                   <button
                     class="nav prev"
                     type="button"
                     aria-label="Previous image"
                     (click)="prevImage()"
-                  >‹</button>
+                  >
+                    ‹
+                  </button>
                   <button
                     class="nav next"
                     type="button"
                     aria-label="Next image"
                     (click)="nextImage()"
-                  >›</button>
+                  >
+                    ›
+                  </button>
                   <span class="counter">{{ activeImageIndex() + 1 }} / {{ images().length }}</span>
                 }
               </div>
@@ -91,8 +103,14 @@ import { ErrorState } from '../../../shared/components/error-state/error-state';
                       [class.active]="i === activeImageIndex()"
                       (click)="goToImage(i)"
                       [attr.aria-label]="'View image ' + (i + 1)"
+                      [attr.aria-current]="i === activeImageIndex() ? 'true' : null"
                     >
-                      <img [src]="apiBaseUrl + img.url" [alt]="product()!.name + ' image ' + (i + 1)" loading="lazy" />
+                      <app-product-image
+                        [url]="thumbnailUrl(img.url)"
+                        [alt]="imageAlt(img, i)"
+                        [name]="product()!.name"
+                        [seed]="product()!.sku || product()!.id"
+                      />
                     </button>
                   }
                 </div>
@@ -106,14 +124,27 @@ import { ErrorState } from '../../../shared/components/error-state/error-state';
               </div>
 
               <h1 class="title">{{ product()!.name }}</h1>
-              <p class="description">
-                {{ product()!.description || 'No description has been provided for this product.' }}
-              </p>
+
+              <div class="description-block">
+                <div
+                  #desc
+                  class="description rich-description"
+                  [class.collapsed]="!descriptionExpanded()"
+                  [innerHTML]="(product()!.description || 'No description has been provided for this product.') | safeRichText"
+                ></div>
+                @if (descriptionOverflows()) {
+                  <button class="read-more-btn" type="button" (click)="toggleDescription()">
+                    {{ descriptionExpanded() ? 'Read less' : 'Read more' }}
+                  </button>
+                }
+              </div>
 
               <p class="price">{{ price() }}</p>
 
               <p class="stock" [class.out]="!inStock()">
-                @if (inStock()) {
+                @if (stockUnavailable()) {
+                  Stock information is currently unavailable
+                } @else if (inStock()) {
                   In stock — {{ product()!.stock_quantity }} available
                 } @else {
                   Currently out of stock
@@ -162,7 +193,13 @@ import { ErrorState } from '../../../shared/components/error-state/error-state';
                   </div>
                   <div>
                     <dt>Availability</dt>
-                    <dd>{{ inStock() ? product()!.stock_quantity + ' units' : 'Out of stock' }}</dd>
+                    <dd>
+                      @if (stockUnavailable()) {
+                        Unavailable
+                      } @else {
+                        {{ inStock() ? product()!.stock_quantity + ' units' : 'Out of stock' }}
+                      }
+                    </dd>
                   </div>
                   <div>
                     <dt>Status</dt>
@@ -193,15 +230,6 @@ import { ErrorState } from '../../../shared/components/error-state/error-state';
         grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
         align-items: start;
       }
-      .monogram {
-        font-family: 'Space Grotesk', 'Inter', sans-serif;
-        font-weight: 700;
-        font-size: clamp(2.5rem, 8vw, 5rem);
-        letter-spacing: 0.28em;
-        text-transform: uppercase;
-        color: var(--qc-heading);
-        opacity: 0.28;
-      }
       .product-gallery {
         display: flex;
         flex-direction: column;
@@ -221,27 +249,14 @@ import { ErrorState } from '../../../shared/components/error-state/error-state';
         justify-content: center;
         background: var(--qc-surface-solid);
       }
-      .product-image {
-        width: 100%;
-        height: 100%;
-        object-fit: contain;
-        display: block;
-      }
-      .visual-placeholder {
-        width: 100%;
-        height: 100%;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-      }
-      .main-image-container.has-image {
-        padding: 0;
+      .main-image-container app-product-image {
+        --product-image-monogram-size: clamp(2.5rem, 8vw, 5rem);
       }
       .nav {
         position: absolute;
         top: 50%;
         transform: translateY(-50%);
-        background: rgba(0,0,0,0.5);
+        background: rgba(0, 0, 0, 0.5);
         color: #fff;
         border: none;
         width: 40px;
@@ -252,13 +267,17 @@ import { ErrorState } from '../../../shared/components/error-state/error-state';
         line-height: 1;
         z-index: 2;
       }
-      .nav.prev { left: 8px; }
-      .nav.next { right: 8px; }
+      .nav.prev {
+        left: 8px;
+      }
+      .nav.next {
+        right: 8px;
+      }
       .counter {
         position: absolute;
         bottom: 8px;
         right: 8px;
-        background: rgba(0,0,0,0.6);
+        background: rgba(0, 0, 0, 0.6);
         color: #fff;
         padding: 2px 8px;
         border-radius: 12px;
@@ -286,10 +305,8 @@ import { ErrorState } from '../../../shared/components/error-state/error-state';
       .thumb.active {
         border-color: var(--qc-primary);
       }
-      .thumb img {
-        width: 100%;
-        height: 100%;
-        object-fit: contain;
+      .thumb app-product-image {
+        --product-image-monogram-size: 1.1rem;
       }
       .info {
         display: flex;
@@ -308,6 +325,37 @@ import { ErrorState } from '../../../shared/components/error-state/error-state';
       .description {
         color: var(--qc-text-muted);
       }
+      .description-block { display: flex; flex-direction: column; gap: 0.5rem; }
+      .rich-description {
+        --desc-lines: 5;
+        --desc-line-height: 1.7;
+        line-height: var(--desc-line-height);
+        overflow-wrap: anywhere;
+      }
+      .rich-description.collapsed {
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: var(--desc-lines);
+        overflow: hidden;
+      }
+      .rich-description :where(p, ul, ol, h1, h2, h3, h4, h5, h6, blockquote, pre) { margin: 0 0 0.75rem; }
+      .rich-description :where(*:last-child) { margin-bottom: 0; }
+      .rich-description :where(ul, ol) { padding-left: 1.25rem; }
+      .rich-description :where(a) { color: var(--qc-primary); text-decoration: underline; }
+      .rich-description :where(h2) { font-size: 1.25rem; color: var(--qc-heading); }
+      .rich-description :where(h3) { font-size: 1.1rem; color: var(--qc-heading); }
+      .read-more-btn {
+        align-self: flex-start;
+        padding: 0;
+        border: 0;
+        background: none;
+        color: var(--qc-primary);
+        font: inherit;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      .read-more-btn:hover { color: var(--qc-primary-700); text-decoration: underline; }
+      .read-more-btn:focus-visible { outline: 2px solid var(--qc-primary); outline-offset: 2px; border-radius: 4px; }
       .price {
         font-family: 'Space Grotesk', 'Inter', sans-serif;
         font-size: 2rem;
@@ -367,6 +415,8 @@ export class ProductDetailPage implements OnInit {
   private readonly auth = inject(AuthStore);
   private readonly cart = inject(CartStore);
   private readonly notify = inject(NotificationService);
+  private readonly destroyRef = inject(DestroyRef);
+  private resizeObserver?: ResizeObserver;
 
   readonly product = signal<ProductWithCategories | null>(null);
   readonly loading = signal(false);
@@ -374,55 +424,68 @@ export class ProductDetailPage implements OnInit {
   readonly notFound = signal(false);
   readonly error = signal(false);
   readonly quantity = signal(1);
+  readonly descriptionExpanded = signal(false);
+  readonly descriptionOverflows = signal(false);
+  private readonly descriptionEl = viewChild<ElementRef<HTMLElement>>('desc');
+  private lastDescriptionCheck = '';
+  private observedDescriptionEl?: HTMLElement;
 
-  readonly inStock = computed(() => (this.product()?.stock_quantity ?? 0) > 0);
+  readonly stockUnavailable = computed(() =>
+    Boolean(this.product()?.stock_unavailable),
+  );
+  readonly inStock = computed(() => {
+    const p = this.product();
+    return (
+      !!p &&
+      p.status === 'ACTIVE' &&
+      !p.stock_unavailable &&
+      p.stock_quantity > 0
+    );
+  });
   readonly maxQty = computed(() => Math.max(1, this.product()?.stock_quantity ?? 1));
   readonly price = computed(() => {
     const p = this.product();
     return p ? formatCurrency(p.price) : '';
   });
-  readonly placeholder = computed(() => {
-    const p = this.product();
-    return p ? productPlaceholder(p.sku || p.id) : '';
-  });
-  readonly monogram = computed(() => {
-    const p = this.product();
-    return p ? initials(p.name) : 'QC';
-  });
   readonly statusLabel = computed(() => {
     const p = this.product();
-    return p ? productStatusLabel(p.status) : '';
+    return p ? productAvailabilityLabel(p) : '';
   });
   readonly statusClass = computed(() => {
     const p = this.product();
-    return p ? toneClass(productStatusTone(p.status)) : 'badge';
+    return p ? toneClass(productAvailabilityTone(p)) : 'badge';
   });
 
   private readonly apiBaseUrl = inject(API_BASE_URL);
 
-  readonly images = computed<ProductImage[]>(() => {
-    const p = this.product();
-    const imgs = (p as any)?.images ?? [];
-    return [...imgs].sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
-  });
+  readonly images = computed<ProductImageRecord[]>(() => sortProductImages(this.product()?.images));
 
   readonly activeImageIndex = signal(0);
 
-  readonly currentImageUrl = computed(() => {
+  readonly activeImage = computed<ProductImageRecord | null>(() => {
     const imgs = this.images();
     if (!imgs.length) {
       return null;
     }
     const idx = Math.min(Math.max(this.activeImageIndex(), 0), imgs.length - 1);
-    const url = imgs[idx]?.url;
-    if (!url) {
-      return null;
-    }
-    if (/^https?:\/\//i.test(url)) {
-      return url;
-    }
-    return `${this.apiBaseUrl}${url}`;
+    return imgs[idx] ?? null;
   });
+
+  readonly currentImageUrl = computed(() =>
+    resolveProductImageUrl(this.activeImage()?.url, this.apiBaseUrl),
+  );
+
+  readonly currentImageAlt = computed(() =>
+    productImageAlt(this.activeImage(), this.product()?.name ?? ''),
+  );
+
+  thumbnailUrl(url: string): string | null {
+    return resolveProductImageUrl(url, this.apiBaseUrl);
+  }
+
+  imageAlt(image: ProductImageRecord, index: number): string {
+    return productImageAlt(image, `${this.product()?.name ?? 'Product'} image ${index + 1}`);
+  }
 
   nextImage() {
     const imgs = this.images();
@@ -461,8 +524,64 @@ export class ProductDetailPage implements OnInit {
     delete el.dataset['swipeX'];
   }
 
+  constructor() {
+    effect(() => {
+      const el = this.descriptionEl()?.nativeElement;
+      this.product();
+      this.descriptionExpanded();
+      if (!el) return;
+      this.syncDescriptionObserver();
+      queueMicrotask(() => this.checkDescriptionOverflow());
+    });
+  }
+
   ngOnInit() {
     this.load();
+    if (typeof ResizeObserver !== 'undefined') {
+      this.resizeObserver = new ResizeObserver(() => {
+        this.lastDescriptionCheck = '';
+        this.checkDescriptionOverflow();
+      });
+      this.destroyRef.onDestroy(() => this.resizeObserver?.disconnect());
+    }
+  }
+
+  toggleDescription(): void {
+    this.descriptionExpanded.update((v) => !v);
+  }
+
+  private syncDescriptionObserver(): void {
+    const el = this.descriptionEl()?.nativeElement;
+    if (!this.resizeObserver || el === this.observedDescriptionEl) return;
+    if (this.observedDescriptionEl) this.resizeObserver.unobserve(this.observedDescriptionEl);
+    this.observedDescriptionEl = el;
+    if (el) this.resizeObserver.observe(el);
+  }
+
+  private checkDescriptionOverflow(): void {
+    const el = this.descriptionEl()?.nativeElement;
+    const content = this.product()?.description ?? '';
+    if (!el) return;
+    const key = `${content}|${el.clientWidth}|${el.clientHeight}|${el.scrollHeight}|${this.descriptionExpanded()}`;
+    if (key === this.lastDescriptionCheck) return;
+    this.lastDescriptionCheck = key;
+
+    if (this.descriptionExpanded()) {
+      const expandedOverflow = el.scrollHeight > this.collapsedHeight(el) + 1;
+      if (expandedOverflow !== this.descriptionOverflows()) this.descriptionOverflows.set(expandedOverflow);
+      return;
+    }
+
+    const overflows = el.scrollHeight > el.clientHeight + 1;
+    if (overflows !== this.descriptionOverflows()) this.descriptionOverflows.set(overflows);
+  }
+
+  private collapsedHeight(el: HTMLElement): number {
+    const styles = getComputedStyle(el);
+    const lineHeight = parseFloat(styles.lineHeight) || parseFloat(styles.fontSize) * 1.7 || 24;
+    const lines = parseFloat(styles.getPropertyValue('--desc-lines')) || 5;
+    const padding = (parseFloat(styles.paddingTop) || 0) + (parseFloat(styles.paddingBottom) || 0);
+    return lineHeight * lines + padding;
   }
 
   async load() {
@@ -477,6 +596,9 @@ export class ProductDetailPage implements OnInit {
     try {
       const p = await firstValueFrom(this.api.getProduct(id));
       this.product.set(p);
+      this.descriptionExpanded.set(false);
+      this.descriptionOverflows.set(false);
+      this.lastDescriptionCheck = '';
       this.quantity.set(p.stock_quantity > 0 ? 1 : 0);
     } catch (e: unknown) {
       if ((e as { status?: number })?.status === 404) {
@@ -509,7 +631,12 @@ export class ProductDetailPage implements OnInit {
         }
         await this.cart.addToServer(c.id, p.id, qty);
       } else {
-        this.cart.addGuest(p.id, qty, { name: p.name, sku: p.sku, unitPrice: p.price });
+        this.cart.addGuest(p.id, qty, {
+          name: p.name,
+          sku: p.sku,
+          unitPrice: p.price,
+          imageUrl: primaryProductImageUrl(p, this.apiBaseUrl) ?? undefined,
+        });
       }
       this.notify.showSuccess(`${p.name} added to cart`);
     } catch {

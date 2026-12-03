@@ -1,7 +1,8 @@
 import { Component, inject } from '@angular/core';
-import { Router, RouterLink } from '@angular/router';
+import { RouterLink } from '@angular/router';
 import { AuthStore } from '../../../core/services/auth-store';
 import { CartStore } from '../../../core/services/cart-store';
+import { LogoutService } from '../../../core/services/logout.service';
 
 @Component({
   selector: 'app-site-footer',
@@ -153,14 +154,12 @@ import { CartStore } from '../../../core/services/cart-store';
 export class SiteFooter {
   private readonly auth = inject(AuthStore);
   private readonly cart = inject(CartStore);
-  private readonly router = inject(Router);
+  private readonly logoutService = inject(LogoutService);
 
   readonly year = new Date().getFullYear();
   readonly isAuth = this.auth.isAuthenticated;
 
   async logout() {
-    this.auth.logout();
-    this.cart.reset();
-    await this.router.navigate(['/']);
+    await this.logoutService.confirmAndLogout();
   }
 }

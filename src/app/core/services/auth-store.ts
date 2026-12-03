@@ -1,7 +1,18 @@
 import { computed, inject, Injectable, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { AuthApi } from '../api/auth-api';
-import type { AuthUser, AuthUserProfile, LoginRequest, RegisterRequest } from '../models/auth';
+import { isLoginVerificationRequired } from '../models/auth';
+import type {
+  AuthUser,
+  AuthUserProfile,
+  LoginRequest,
+  LoginResponseData,
+  RegisterRequest,
+  RegisterResponseData,
+  RequestEmailOtpData,
+  UpdateProfileRequest,
+  VerifyEmailOtpData,
+} from '../models/auth';
 
 const ACCESS_TOKEN_KEY = 'qc_access_token';
 const REFRESH_TOKEN_KEY = 'qc_refresh_token';
@@ -49,16 +60,22 @@ export class AuthStore {
     this._refreshToken.set(refresh);
   }
 
-  async login(payload: LoginRequest): Promise<void> {
+  async login(payload: LoginRequest): Promise<LoginResponseData> {
     const data = await firstValueFrom(this.api.login(payload));
+
+    if (isLoginVerificationRequired(data)) {
+      return data;
+    }
+
     this.persistTokens(data.accessToken, data.refreshToken);
     this._user.set(data.user);
     localStorage.setItem(USER_KEY, JSON.stringify(data.user));
+
+    return data;
   }
 
-  async register(payload: RegisterRequest): Promise<void> {
-    await firstValueFrom(this.api.register(payload));
-    await this.login({ email: payload.email, password: payload.password });
+  async register(payload: RegisterRequest): Promise<RegisterResponseData> {
+    return firstValueFrom(this.api.register(payload));
   }
 
   async refresh(): Promise<string | null> {
@@ -75,6 +92,61 @@ export class AuthStore {
       this.logout();
       return null;
     }
+  }
+
+  async updateProfile(payload: UpdateProfileRequest): Promise<AuthUserProfile> {
+    const profile = await firstValueFrom(this.api.updateProfile(payload));
+    this._profile.set(profile);
+
+    const user = this._user();
+    if (user) {
+      const updatedUser = {
+        ...user,
+        firstName: profile.firstName,
+        lastName: profile.lastName,
+        phone: profile.phone,
+      };
+      this._user.set(updatedUser);
+      localStorage.setItem(USER_KEY, JSON.stringify(updatedUser));
+    }
+
+    return profile;
+  }
+
+  async requestRegistrationEmailOtp(email: string): Promise<RequestEmailOtpData> {
+    return firstValueFrom(this.api.requestRegistrationEmailOtp(email));
+  }
+
+  async verifyRegistrationEmailOtp(email: string, code: string): Promise<VerifyEmailOtpData> {
+    return firstValueFrom(this.api.verifyRegistrationEmailOtp(email, code));
+  }
+
+  async requestEmailChangeOtp(email: string): Promise<RequestEmailOtpData> {
+    return firstValueFrom(this.api.requestEmailChangeOtp(email));
+  }
+
+  async verifyEmailChangeOtp(email: string, code: string): Promise<VerifyEmailOtpData> {
+    const data = await firstValueFrom(this.api.verifyEmailChangeOtp(email, code));
+
+    const user = this._user();
+    if (user) {
+      const updatedUser = { ...user, email: data.email };
+      this._user.set(updatedUser);
+      localStorage.setItem(USER_KEY, JSON.stringify(updatedUser));
+    }
+
+    const profile = this._profile();
+    if (profile) {
+      this._profile.set({
+        ...profile,
+        email: data.email,
+        emailVerified: true,
+      });
+    } else {
+      await this.loadProfile();
+    }
+
+    return data;
   }
 
   async loadProfile(): Promise<AuthUserProfile | null> {

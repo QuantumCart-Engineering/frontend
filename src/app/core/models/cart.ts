@@ -76,6 +76,7 @@ export interface CartItemEnriched extends CartItemRecord {
     id: string;
     name: string;
     sku: string;
+    imageUrl?: string;
   };
   lineTotal: number;
 }

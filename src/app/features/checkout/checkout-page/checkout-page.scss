@@ -54,7 +54,8 @@
   background: var(--qc-surface);
   color: var(--qc-text);
   font: inherit;
-  transition: border-color var(--qc-duration) var(--qc-ease),
+  transition:
+    border-color var(--qc-duration) var(--qc-ease),
     box-shadow var(--qc-duration) var(--qc-ease);
 }
 
@@ -148,4 +149,31 @@
 
 .confirmation .badge {
   margin-bottom: var(--qc-space-2);
+}
+
+.summary-row--item {
+  align-items: center;
+}
+
+.summary-item {
+  display: flex;
+  align-items: center;
+  gap: var(--qc-space-3);
+  min-width: 0;
+}
+
+.summary-thumb {
+  display: block;
+  width: 2.75rem;
+  height: 2.75rem;
+  flex: 0 0 auto;
+  border: 1px solid var(--qc-border-subtle);
+  border-radius: var(--qc-radius-xs);
+  overflow: hidden;
+  background: var(--qc-surface-solid);
+  --product-image-monogram-size: 0.8rem;
+}
+
+.summary-item > span:last-child {
+  overflow-wrap: anywhere;
 }
