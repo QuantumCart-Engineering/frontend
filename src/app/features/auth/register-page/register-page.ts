@@ -27,16 +27,18 @@ const indianMobileValidator = (control: AbstractControl): ValidationErrors | nul
   imports: [ReactiveFormsModule, RouterLink, EmailOtp],
   template: `
     <main class="auth">
-      <div class="auth-card wide surface-strong fade-in">
-        <span class="tag">Get started</span>
-        <h1 class="auth-title">Create your account</h1>
-        <p class="auth-subtitle">Join QuantumCart to shop, track orders and save addresses.</p>
+      <div class="auth-card wide surface-strong fade-in register-card">
+        <header class="auth-header">
+          <p class="auth-kicker"><span class="auth-kicker-dot" aria-hidden="true"></span>Get started</p>
+          <h1 class="auth-title">Create your account</h1>
+          <p class="auth-subtitle">Join QuantumCart to shop, track orders and save addresses.</p>
+        </header>
 
         @if (registrationCreated()) {
-          <div class="auth-form">
-            <span class="tag">One last step</span>
-            <h2 class="auth-title">Verify your email</h2>
-            <p class="auth-subtitle">
+          <div class="auth-form verify-block">
+            <p class="auth-kicker auth-kicker--muted"><span class="auth-kicker-dot" aria-hidden="true"></span>One last step</p>
+            <h2 class="auth-title verify-title">Verify your email</h2>
+            <p class="auth-subtitle verify-subtitle">
               Your account is ready. Verify {{ otpEmail() }} to finish creating your account.
             </p>
             <app-email-otp
@@ -155,6 +157,111 @@ const indianMobileValidator = (control: AbstractControl): ValidationErrors | nul
       </div>
     </main>
   `,
+  styles: [
+    `
+      .register-card {
+        gap: var(--qc-space-6);
+        padding: clamp(1.5rem, 4vw, 2.75rem);
+        border: 1px solid var(--qc-border);
+        box-shadow: var(--qc-shadow-md);
+      }
+
+      .auth-header {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        text-align: center;
+        gap: var(--qc-space-3);
+        padding-bottom: var(--qc-space-5);
+        border-bottom: 1px solid var(--qc-border);
+      }
+
+      .auth-kicker {
+        margin: 0;
+        display: inline-flex;
+        align-items: center;
+        gap: var(--qc-space-2);
+        padding: 0.45rem 0.95rem;
+        border-radius: 999px;
+        border: 1px solid var(--qc-primary-border);
+        background: linear-gradient(180deg, var(--qc-surface), var(--qc-primary-soft));
+        color: var(--qc-primary-700);
+        font-size: 0.78rem;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        line-height: 1;
+      }
+
+      .auth-kicker-dot {
+        width: 0.4rem;
+        height: 0.4rem;
+        border-radius: 999px;
+        background: var(--qc-primary);
+        box-shadow: 0 0 0 3px rgba(47, 111, 109, 0.12);
+        flex-shrink: 0;
+      }
+
+      .auth-kicker--muted {
+        align-self: flex-start;
+      }
+
+      .register-card .auth-title {
+        margin: 0;
+        letter-spacing: -0.02em;
+        line-height: 1.15;
+      }
+
+      .register-card .auth-subtitle {
+        margin: 0;
+        max-width: 30rem;
+        line-height: 1.7;
+      }
+
+      .register-card .auth-form {
+        margin-top: 0;
+        gap: var(--qc-space-5);
+      }
+
+      .register-card .auth-form .submit {
+        margin-top: var(--qc-space-3);
+        min-height: 3rem;
+      }
+
+      .register-card .switch {
+        margin: 0;
+        padding-top: var(--qc-space-4);
+        border-top: 1px solid var(--qc-border);
+      }
+
+      .verify-block {
+        gap: var(--qc-space-3);
+      }
+
+      .verify-title {
+        font-size: clamp(1.35rem, 3.5vw, 1.75rem);
+      }
+
+      .verify-subtitle {
+        max-width: none;
+      }
+
+      @media (max-width: 640px) {
+        .register-card {
+          gap: var(--qc-space-5);
+        }
+
+        .auth-header {
+          align-items: flex-start;
+          text-align: left;
+        }
+
+        .register-card .auth-subtitle {
+          max-width: none;
+        }
+      }
+    `,
+  ],
 })
 export class RegisterPage {
   private readonly fb = inject(FormBuilder);
