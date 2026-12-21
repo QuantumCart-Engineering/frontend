@@ -1,6 +1,6 @@
 import { DatePipe } from '@angular/common';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { Order } from '../../../core/models/order';
 import { AuthStore } from '../../../core/services/auth-store';
 import { OrderStore } from '../../../core/services/order-store';
@@ -35,6 +35,7 @@ export class OrdersPage implements OnInit {
   private readonly orderStore = inject(OrderStore);
   private readonly auth = inject(AuthStore);
   private readonly notify = inject(NotificationService);
+  private readonly route = inject(ActivatedRoute);
 
   readonly orders = this.orderStore.orders;
   readonly loading = this.orderStore.loading;
@@ -60,6 +61,10 @@ export class OrdersPage implements OnInit {
     try {
       const pagination = await this.orderStore.loadOrders(1, PAGE_SIZE, false);
       this.pagination.set({ page: pagination.page, totalPages: pagination.totalPages });
+      const orderId = this.route.snapshot.queryParamMap.get('orderId');
+      if (orderId) {
+        await this.select(orderId);
+      }
     } catch {
       this.error.set('Failed to load orders');
     }
