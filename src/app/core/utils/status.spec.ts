@@ -45,5 +45,14 @@ describe('status utils', () => {
     expect(
       productAvailabilityLabel({ ...base, stock_quantity: 0, stock_unavailable: true }),
     ).toBe('Stock unavailable');
+    expect(
+      productAvailabilityLabel({ ...base, stock_quantity: null }),
+    ).toBe('Stock unavailable');
+    expect(
+      productAvailabilityTone({ ...base, stock_quantity: undefined }),
+    ).toBe('warning');
+    expect(
+      productAvailabilityLabel({ ...base, stock_quantity: undefined }),
+    ).toBe('Stock unavailable');
   });
 });

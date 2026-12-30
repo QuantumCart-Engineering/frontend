@@ -1,7 +1,8 @@
 import { Component, DestroyRef, ElementRef, computed, effect, inject, OnInit, signal, viewChild } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { firstValueFrom } from 'rxjs';
+import { catchError, forkJoin, firstValueFrom, of } from 'rxjs';
 import { CatalogApi } from '../../../core/api/catalog-api';
+import { RecommendationApi } from '../../../core/api/recommendation-api';
 import {
   ProductImage as ProductImageRecord,
   ProductWithCategories,
@@ -26,11 +27,12 @@ import { API_BASE_URL } from '../../../core/config/app-config';
 import { ErrorState } from '../../../shared/components/error-state/error-state';
 import { ProductImage } from '../../../shared/components/product-image/product-image';
 import { SafeRichTextPipe } from '../../../shared/pipes/safe-rich-text.pipe';
+import { ProductCard } from '../../../shared/components/product-card/product-card';
 
 @Component({
   selector: 'app-product-detail-page',
   standalone: true,
-  imports: [RouterLink, Skeleton, ErrorState, ProductImage, SafeRichTextPipe],
+  imports: [RouterLink, Skeleton, ErrorState, ProductImage, SafeRichTextPipe, ProductCard],
   template: `
     <main class="page">
       <div class="container">
@@ -209,6 +211,50 @@ import { SafeRichTextPipe } from '../../../shared/pipes/safe-rich-text.pipe';
               </section>
             </div>
           </div>
+
+          @if (recoLoading()) {
+            <section class="reco-section" aria-busy="true">
+              <h2 class="reco-title">You might also like</h2>
+              <div class="reco-grid">
+                <app-skeleton height="360px"></app-skeleton>
+                <app-skeleton height="360px"></app-skeleton>
+              </div>
+            </section>
+          } @else if (recoError()) {
+            <section class="reco-section">
+              <h2 class="reco-title">You might also like</h2>
+              <p>Couldn’t load recommendations.</p>
+              @if (product(); as p) {
+                <button type="button" (click)="loadRecommendations(p.id)">Retry</button>
+              }
+            </section>
+          } @else {
+            <section class="reco-section">
+              <h2 class="reco-title">Similar products</h2>
+              @if (similarProducts().length > 0) {
+                <div class="reco-grid">
+                  @for (p of similarProducts(); track p.id) {
+                    <app-product-card [product]="p"></app-product-card>
+                  }
+                </div>
+              } @else {
+                <p>No similar products available yet.</p>
+              }
+            </section>
+
+            <section class="reco-section">
+              <h2 class="reco-title">Frequently bought together</h2>
+              @if (boughtTogether().length > 0) {
+                <div class="reco-grid">
+                  @for (p of boughtTogether(); track p.id) {
+                    <app-product-card [product]="p"></app-product-card>
+                  }
+                </div>
+              } @else {
+                <p>No frequently bought together data yet.</p>
+              }
+            </section>
+          }
         }
       </div>
     </main>
@@ -405,11 +451,15 @@ import { SafeRichTextPipe } from '../../../shared/pipes/safe-rich-text.pipe';
       .specs dd {
         text-align: right;
       }
+      .reco-section { margin-top: var(--qc-space-12); }
+      .reco-title { font-size: 1.5rem; margin: 0 0 var(--qc-space-5); color: var(--qc-text); }
+      .reco-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: var(--qc-space-5); }
     `,
   ],
 })
 export class ProductDetailPage implements OnInit {
   private readonly api = inject(CatalogApi);
+  private readonly recommendationsApi = inject(RecommendationApi);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly auth = inject(AuthStore);
@@ -430,16 +480,21 @@ export class ProductDetailPage implements OnInit {
   private lastDescriptionCheck = '';
   private observedDescriptionEl?: HTMLElement;
 
-  readonly stockUnavailable = computed(() =>
-    Boolean(this.product()?.stock_unavailable),
-  );
+  readonly stockUnavailable = computed(() => {
+    const p = this.product();
+    return (
+      Boolean(p?.stock_unavailable) ||
+      p?.stock_quantity === null ||
+      p?.stock_quantity === undefined
+    );
+  });
   readonly inStock = computed(() => {
     const p = this.product();
     return (
       !!p &&
       p.status === 'ACTIVE' &&
-      !p.stock_unavailable &&
-      p.stock_quantity > 0
+      !this.stockUnavailable() &&
+      (p.stock_quantity ?? 0) > 0
     );
   });
   readonly maxQty = computed(() => Math.max(1, this.product()?.stock_quantity ?? 1));
@@ -461,6 +516,10 @@ export class ProductDetailPage implements OnInit {
   readonly images = computed<ProductImageRecord[]>(() => sortProductImages(this.product()?.images));
 
   readonly activeImageIndex = signal(0);
+  readonly similarProducts = signal<import("../../../core/models/product").Product[]>([]);
+  readonly boughtTogether = signal<import("../../../core/models/product").Product[]>([]);
+  readonly recoLoading = signal(false);
+  readonly recoError = signal(false);
 
   readonly activeImage = computed<ProductImageRecord | null>(() => {
     const imgs = this.images();
@@ -593,13 +652,17 @@ export class ProductDetailPage implements OnInit {
     this.loading.set(true);
     this.error.set(false);
     this.notFound.set(false);
+    this.similarProducts.set([]);
+    this.boughtTogether.set([]);
     try {
       const p = await firstValueFrom(this.api.getProduct(id));
       this.product.set(p);
       this.descriptionExpanded.set(false);
       this.descriptionOverflows.set(false);
       this.lastDescriptionCheck = '';
-      this.quantity.set(p.stock_quantity > 0 ? 1 : 0);
+      this.quantity.set((p.stock_quantity ?? 0) > 0 ? 1 : 0);
+      this.loadRecommendations(id);
+      this.recommendationsApi.trackView(id).subscribe({ error: () => void 0 });
     } catch (e: unknown) {
       if ((e as { status?: number })?.status === 404) {
         this.notFound.set(true);
@@ -609,6 +672,27 @@ export class ProductDetailPage implements OnInit {
     } finally {
       this.loading.set(false);
     }
+  }
+
+  loadRecommendations(productId: string): void {
+    this.recoLoading.set(true);
+    this.recoError.set(false);
+    forkJoin([
+      this.recommendationsApi.getSimilar(productId, 8).pipe(catchError(() => of(null))),
+      this.recommendationsApi.getFrequentlyBoughtTogether(productId, 8).pipe(catchError(() => of(null))),
+    ]).subscribe({
+      next: ([similar, boughtTogether]) => {
+        this.similarProducts.set(similar?.items ?? []);
+        this.boughtTogether.set(boughtTogether?.items ?? []);
+        this.recoError.set(!similar && !boughtTogether);
+      },
+      error: () => {
+        this.similarProducts.set([]);
+        this.boughtTogether.set([]);
+        this.recoError.set(true);
+      },
+      complete: () => this.recoLoading.set(false),
+    });
   }
 
   onQty(event: Event) {

@@ -213,13 +213,17 @@ export class ProductCard {
     return toneClass(productAvailabilityTone(this.product));
   }
   get stockUnavailable() {
-    return Boolean(this.product.stock_unavailable);
+    return (
+      Boolean(this.product.stock_unavailable) ||
+      this.product.stock_quantity === null ||
+      this.product.stock_quantity === undefined
+    );
   }
   get inStock() {
     return (
       this.product.status === 'ACTIVE' &&
       !this.stockUnavailable &&
-      this.product.stock_quantity > 0
+      (this.product.stock_quantity ?? 0) > 0
     );
   }
 

@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { Observable, of, throwError } from 'rxjs';
 import { CatalogApi } from '../../../core/api/catalog-api';
+import { RecommendationApi } from '../../../core/api/recommendation-api';
 import { Category, Product, ProductsQuery } from '../../../core/models/product';
 import { HomePage } from './home-page';
 
@@ -59,7 +60,20 @@ const successMock = (): Mock => ({
 const create = (api: Mock) => {
   TestBed.configureTestingModule({
     imports: [HomePage],
-    providers: [provideRouter([]), provideHttpClient(), { provide: CatalogApi, useValue: api }],
+    providers: [
+      provideRouter([]),
+      provideHttpClient(),
+      { provide: CatalogApi, useValue: api },
+      {
+        provide: RecommendationApi,
+        useValue: {
+          getTrending: () => of({ items: [] }),
+          getPersonalized: () => of({ items: [] }),
+          getRecentlyViewed: () => of([]),
+          trackView: () => of(void 0),
+        },
+      },
+    ],
   });
   return TestBed.createComponent(HomePage);
 };

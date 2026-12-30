@@ -1,4 +1,5 @@
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import { catchError } from 'rxjs';
 import { Router, RouterLink } from '@angular/router';
 import { AuthStore } from '../../../core/services/auth-store';
 import { CartStore } from '../../../core/services/cart-store';
@@ -8,6 +9,9 @@ import { EmptyState } from '../../../shared/components/empty-state/empty-state';
 import { ErrorState } from '../../../shared/components/error-state/error-state';
 import { ProductImage } from '../../../shared/components/product-image/product-image';
 import { Skeleton } from '../../../shared/components/skeleton/skeleton';
+import { RecommendationApi } from '../../../core/api/recommendation-api';
+import type { Product } from '../../../core/models/product';
+import { ProductCard } from '../../../shared/components/product-card/product-card';
 
 interface LineView {
   productId: string;
@@ -22,7 +26,7 @@ interface LineView {
 @Component({
   selector: 'app-cart-page',
   standalone: true,
-  imports: [RouterLink, EmptyState, ErrorState, ProductImage, Skeleton],
+  imports: [RouterLink, EmptyState, ErrorState, ProductImage, Skeleton, ProductCard],
   template: `
     <main class="page">
       <div class="container">
@@ -142,6 +146,26 @@ interface LineView {
             ctaLink="/products"
           ></app-empty-state>
         }
+
+        <section style="margin-top:2rem">
+          <h2 style="margin-bottom:1rem">You may also like</h2>
+          @if (suggestionsLoading()) {
+            <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:1rem;" aria-busy="true">
+              <app-skeleton height="360px"></app-skeleton>
+              <app-skeleton height="360px"></app-skeleton>
+            </div>
+          } @else if (suggestionsError()) {
+            <p>Couldn’t load suggestions. <button type="button" (click)="loadSuggestions()">Retry</button></p>
+          } @else if (suggestions().length > 0) {
+            <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:1rem;">
+              @for (p of suggestions(); track p.id) {
+                <app-product-card [product]="p"></app-product-card>
+              }
+            </div>
+          } @else {
+            <p>No suggestions available right now.</p>
+          }
+        </section>
       </div>
     </main>
   `,
@@ -247,6 +271,10 @@ export class CartPage implements OnInit {
   private readonly auth = inject(AuthStore);
   private readonly router = inject(Router);
   private readonly notify = inject(NotificationService);
+  private readonly recommendationsApi = inject(RecommendationApi);
+  protected readonly suggestions = signal<Product[]>([]);
+  protected readonly suggestionsLoading = signal(false);
+  protected readonly suggestionsError = signal(false);
 
   readonly isAuth = this.auth.isAuthenticated;
   readonly loading = this.cart.loading;
@@ -282,10 +310,39 @@ export class CartPage implements OnInit {
     this.reload();
   }
 
+  protected loadSuggestions(): void {
+    this.suggestionsLoading.set(true);
+    this.suggestionsError.set(false);
+    const ids = this.lines().map((i) => i.productId);
+    const seed = ids[0];
+    const request = seed
+      ? this.recommendationsApi
+          .getFrequentlyBoughtTogether(seed, 8)
+          .pipe(catchError(() => this.recommendationsApi.getTrending(8)))
+      : this.recommendationsApi.getTrending(8);
+    request.subscribe({
+      next: (r) => {
+        this.suggestions.set((r.items ?? []).filter((p) => !ids.includes(p.id)));
+        this.suggestionsLoading.set(false);
+      },
+      error: () => {
+        this.suggestions.set([]);
+        this.suggestionsError.set(true);
+        this.suggestionsLoading.set(false);
+      },
+    });
+  }
+
   reload() {
-    if (!this.auth.isAuthenticated()) return;
+    if (!this.auth.isAuthenticated()) {
+      this.loadSuggestions();
+      return;
+    }
     this.error.set(false);
-    this.cart.hydrate().catch(() => this.error.set(true));
+    this.cart
+      .hydrate()
+      .catch(() => this.error.set(true))
+      .finally(() => this.loadSuggestions());
   }
 
   unitPriceText(item: LineView) {

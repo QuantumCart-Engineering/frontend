@@ -9,7 +9,7 @@ export interface Product {
   description: string | null;
   price: number;
   sku: string;
-  stock_quantity: number;
+  stock_quantity?: number | null;
   stock_unavailable?: boolean;
   status: ProductStatus;
   created_at: string;

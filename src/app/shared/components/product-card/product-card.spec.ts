@@ -99,4 +99,19 @@ describe('ProductCard stock state', () => {
       (element.querySelector('.add') as HTMLButtonElement).disabled,
     ).toBe(true);
   });
+
+  it('shows stock unavailable instead of out of stock when stock is missing', () => {
+    const fixture = create({ stock_quantity: undefined });
+    const element = fixture.nativeElement as HTMLElement;
+
+    expect(element.querySelector('.availability')?.textContent).toContain(
+      'Stock unavailable',
+    );
+    expect(element.querySelector('.status-wrap .badge')?.textContent).toContain(
+      'Stock unavailable',
+    );
+    expect(
+      (element.querySelector('.add') as HTMLButtonElement).disabled,
+    ).toBe(true);
+  });
 });

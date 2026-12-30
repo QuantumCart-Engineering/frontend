@@ -3,6 +3,7 @@ import { ActivatedRoute, provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 import { API_BASE_URL } from '../../../core/config/app-config';
 import { CatalogApi } from '../../../core/api/catalog-api';
+import { RecommendationApi } from '../../../core/api/recommendation-api';
 import type { ProductWithCategories } from '../../../core/models/product';
 import { AuthStore } from '../../../core/services/auth-store';
 import { CartStore } from '../../../core/services/cart-store';
@@ -36,6 +37,14 @@ const makeFixture = async (overrides: Partial<ProductWithCategories> = {}) => {
       { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => 'product-1' } } } },
       { provide: API_BASE_URL, useValue: 'http://api.test' },
       { provide: CatalogApi, useValue: catalog },
+      {
+        provide: RecommendationApi,
+        useValue: {
+          getSimilar: () => of({ items: [] }),
+          getFrequentlyBoughtTogether: () => of({ items: [] }),
+          trackView: () => of(void 0),
+        },
+      },
       { provide: AuthStore, useValue: { isAuthenticated: () => false } },
       { provide: CartStore, useValue: { hydrate: vi.fn(), cart: () => null, addGuest: vi.fn() } },
       { provide: NotificationService, useValue: { showSuccess: vi.fn(), showError: vi.fn() } },

@@ -200,6 +200,84 @@
   </section>
 }
 
+@if (recoLoading()) {
+<section class="section section--white">
+  <div class="container">
+    <header class="section-header section-header-row">
+      <div>
+        <span class="eyebrow">Trending</span>
+        <h2 class="section-title">Trending products</h2>
+      </div>
+    </header>
+    <div class="grid products" aria-busy="true">
+      @for (n of skeletons; track n) {
+        <app-skeleton height="360px"></app-skeleton>
+      }
+    </div>
+  </div>
+</section>
+} @else if (recoError()) {
+<section class="section section--white">
+  <div class="container">
+    <div class="inline-error">
+      <p>Couldn’t load recommendations right now.</p>
+      <button class="btn ghost btn-inline" type="button" (click)="loadRecommendations()">Retry</button>
+    </div>
+  </div>
+</section>
+} @else if (!hasRecommendations()) {
+<section class="section section--white">
+  <div class="container">
+    <p class="collection-empty">Personalized picks will appear as you browse and shop.</p>
+  </div>
+</section>
+} @else {
+  @if (trending().length > 0) {
+  <section class="section section--white">
+    <div class="container">
+      <header class="section-header section-header-row">
+        <div>
+          <span class="eyebrow">Trending</span>
+          <h2 class="section-title">Trending products</h2>
+        </div>
+      </header>
+      <div class="grid products fade-in">
+        @for (p of trending(); track p.id) { <app-product-card [product]="p"></app-product-card> }
+      </div>
+    </div>
+  </section>
+  }
+  @if (forYou().length > 0) {
+  <section class="section section--grey">
+    <div class="container">
+      <header class="section-header section-header-row">
+        <div>
+          <span class="eyebrow">Picked for you</span>
+          <h2 class="section-title">Recommended for you</h2>
+        </div>
+      </header>
+      <div class="grid products fade-in">
+        @for (p of forYou(); track p.id) { <app-product-card [product]="p"></app-product-card> }
+      </div>
+    </div>
+  </section>
+  }
+  @if (recentlyViewed().length > 0) {
+  <section class="section section--white">
+    <div class="container">
+      <header class="section-header section-header-row">
+        <div>
+          <span class="eyebrow">Recently viewed</span>
+          <h2 class="section-title">Pick up where you left off</h2>
+        </div>
+      </header>
+      <div class="grid products fade-in">
+        @for (p of recentlyViewed(); track p.id) { <app-product-card [product]="p"></app-product-card> }
+      </div>
+    </div>
+  </section>
+  }
+}
 <section class="section section--grey">
   <div class="container">
     <header class="section-header section-header-row">

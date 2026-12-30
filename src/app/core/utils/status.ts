@@ -36,15 +36,20 @@ export const productStatusTone = (status: ProductStatus): Tone =>
 
 type ProductAvailability = Pick<Product, 'status' | 'stock_quantity' | 'stock_unavailable'>;
 
+const hasUnknownStock = (product: ProductAvailability): boolean =>
+  product.stock_unavailable === true ||
+  product.stock_quantity === null ||
+  product.stock_quantity === undefined;
+
 export const productAvailabilityLabel = (product: ProductAvailability): string => {
-  if (product.stock_unavailable) return 'Stock unavailable';
-  if (product.status === 'ACTIVE' && product.stock_quantity <= 0) return 'Out of stock';
+  if (hasUnknownStock(product)) return 'Stock unavailable';
+  if (product.status === 'ACTIVE' && (product.stock_quantity ?? 0) <= 0) return 'Out of stock';
   return productStatusLabel(product.status);
 };
 
 export const productAvailabilityTone = (product: ProductAvailability): Tone => {
-  if (product.stock_unavailable) return 'warning';
-  if (product.status === 'ACTIVE' && product.stock_quantity <= 0) return 'warning';
+  if (hasUnknownStock(product)) return 'warning';
+  if (product.status === 'ACTIVE' && (product.stock_quantity ?? 0) <= 0) return 'warning';
   return productStatusTone(product.status);
 };
 

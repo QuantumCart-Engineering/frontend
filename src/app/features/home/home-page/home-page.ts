@@ -1,7 +1,8 @@
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { firstValueFrom } from 'rxjs';
+import { catchError, forkJoin, firstValueFrom, of } from 'rxjs';
 import { CatalogApi } from '../../../core/api/catalog-api';
+import { RecommendationApi } from '../../../core/api/recommendation-api';
 import { Category, Product } from '../../../core/models/product';
 import { ProductCard } from '../../../shared/components/product-card/product-card';
 import { Skeleton } from '../../../shared/components/skeleton/skeleton';
@@ -29,6 +30,7 @@ interface PromoBanner {
 })
 export class HomePage implements OnInit {
   private readonly api = inject(CatalogApi);
+  private readonly recommendations = inject(RecommendationApi);
   private readonly apiBaseUrl = inject(API_BASE_URL);
 
   private readonly preferredDepartments = [
@@ -51,6 +53,17 @@ export class HomePage implements OnInit {
   readonly categoriesError = signal(false);
   readonly collectionLoading = signal(false);
   readonly skeletons = [1, 2, 3, 4];
+  readonly trending = signal<Product[]>([]);
+  readonly forYou = signal<Product[]>([]);
+  readonly recentlyViewed = signal<Product[]>([]);
+  readonly recoLoading = signal(false);
+  readonly recoError = signal(false);
+  readonly hasRecommendations = computed(
+    () =>
+      this.trending().length > 0 ||
+      this.forYou().length > 0 ||
+      this.recentlyViewed().length > 0,
+  );
 
   readonly heroProduct = computed(() => this.products()[0] ?? null);
 
@@ -99,6 +112,31 @@ export class HomePage implements OnInit {
   ngOnInit() {
     this.loadProducts();
     this.loadCategories();
+    this.loadRecommendations();
+  }
+
+  loadRecommendations() {
+    this.recoLoading.set(true);
+    this.recoError.set(false);
+    forkJoin([
+      this.recommendations.getTrending(8).pipe(catchError(() => of(null))),
+      this.recommendations.getPersonalized(8).pipe(catchError(() => of(null))),
+      this.recommendations.getRecentlyViewed(8).pipe(catchError(() => of(null))),
+    ]).subscribe({
+      next: ([trending, forYou, recentlyViewed]) => {
+        this.trending.set(trending?.items ?? []);
+        this.forYou.set(forYou?.items ?? []);
+        this.recentlyViewed.set(recentlyViewed ?? []);
+        this.recoError.set(!trending && !forYou && !recentlyViewed);
+      },
+      error: () => {
+        this.trending.set([]);
+        this.forYou.set([]);
+        this.recentlyViewed.set([]);
+        this.recoError.set(true);
+      },
+      complete: () => this.recoLoading.set(false),
+    });
   }
 
   async loadProducts() {
